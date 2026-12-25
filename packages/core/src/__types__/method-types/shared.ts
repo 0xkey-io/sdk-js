@@ -191,6 +191,8 @@ export type CompleteOauthParams = {
   sessionKey?: string;
   invalidateExisting?: boolean;
   createSubOrgParams?: CreateSubOrgParams;
+  expirationSeconds?: string;
+  sessionProfileId?: string;
 };
 
 export type LoginWithOauthParams = {
@@ -199,6 +201,8 @@ export type LoginWithOauthParams = {
   organizationId?: string;
   invalidateExisting?: boolean;
   sessionKey?: string;
+  expirationSeconds?: string;
+  sessionProfileId?: string;
 };
 
 export type SignUpWithOauthParams = {
@@ -209,6 +213,8 @@ export type SignUpWithOauthParams = {
   invalidateExisting?: boolean;
   createSubOrgParams?: CreateSubOrgParams;
   sessionKey?: string;
+  expirationSeconds?: string;
+  sessionProfileId?: string;
 };
 
 export type FetchWalletsParams = {

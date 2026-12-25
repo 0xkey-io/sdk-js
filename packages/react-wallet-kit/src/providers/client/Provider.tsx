@@ -3078,8 +3078,12 @@ export const ClientProvider: React.FC<ClientProviderProps> = ({
         );
       }
 
+      const expirationSeconds =
+        params.expirationSeconds ??
+        masterConfig?.auth?.sessionExpirationSeconds ??
+        DEFAULT_SESSION_EXPIRATION_IN_SECONDS;
       const res = await withZeroXKeyErrorHandling(
-        () => client.loginWithOauth(params),
+        () => client.loginWithOauth({ ...params, expirationSeconds }),
         undefined,
         callbacks,
         "Failed to login with OAuth",
@@ -3094,7 +3098,7 @@ export const ClientProvider: React.FC<ClientProviderProps> = ({
       }
       return res;
     },
-    [client, callbacks, handlePostAuth],
+    [client, callbacks, handlePostAuth, masterConfig],
   );
 
   const signUpWithOauth = useCallback(
@@ -3119,6 +3123,9 @@ export const ClientProvider: React.FC<ClientProviderProps> = ({
         createSubOrgParams !== undefined
           ? { ...params, createSubOrgParams }
           : { ...params };
+      params.expirationSeconds ??=
+        masterConfig.auth?.sessionExpirationSeconds ??
+        DEFAULT_SESSION_EXPIRATION_IN_SECONDS;
 
       const { captchaToken: _callerToken, ...coreParams } = params;
       const res = await withZeroXKeyErrorHandling(
@@ -3182,6 +3189,9 @@ export const ClientProvider: React.FC<ClientProviderProps> = ({
         createSubOrgParams !== undefined
           ? { ...params, createSubOrgParams }
           : { ...params };
+      params.expirationSeconds ??=
+        masterConfig.auth?.sessionExpirationSeconds ??
+        DEFAULT_SESSION_EXPIRATION_IN_SECONDS;
 
       const assertInternal = popup
         ? () => popup.binding.assertCurrent()

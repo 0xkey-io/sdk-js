@@ -1,4 +1,5 @@
-import { describe, expect, it } from "@jest/globals";
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import { ZeroXKeySDKClientBase } from "../__generated__/sdk-client-base";
 import {
   ZeroXKeyError,
   ZeroXKeyErrorCodes,
@@ -32,6 +33,25 @@ const compileTimeContract: [
 ] = [true, true];
 
 void compileTimeContract;
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+/** Each OAuth login builds its own HTTP client, so stub the shared method. */
+function stubStampLogin(
+  client: ZeroXKeyClient,
+  stampLogin: () => Promise<{ session: string }>,
+) {
+  const httpClient = new ZeroXKeySDKClientBase({
+    apiBaseUrl: "https://api.example.test",
+    organizationId: "org",
+  });
+  Object.assign(client, { httpClient });
+  jest
+    .spyOn(ZeroXKeySDKClientBase.prototype as any, "activity")
+    .mockImplementation(stampLogin as any);
+}
 
 class StatefulKeyStore implements ApiKeyStamperBase {
   readonly keys = new Set<string>();
@@ -193,14 +213,16 @@ describe("conservative key retention", () => {
       ZeroXKeyErrorCodes.OAUTH_LOGIN_ERROR,
     );
     keyStore.keys.add("caller-key");
-    (client as any).httpClient = {
-      proxyOAuthLogin: async () => {
-        throw remoteError;
-      },
-    };
+    stubStampLogin(client, async () => {
+      throw remoteError;
+    });
 
     await expect(
-      client.loginWithOauth({ oidcToken: "oidc", publicKey: "caller-key" }),
+      client.loginWithOauth({
+        oidcToken: "oidc",
+        publicKey: "caller-key",
+        organizationId: "org",
+      }),
     ).rejects.toBe(remoteError);
     expect(keyStore.keys).toEqual(new Set(["caller-key"]));
   });
@@ -215,12 +237,14 @@ describe("conservative key retention", () => {
     storage.tokenPublicKeys.set("oauth-session", "caller-key");
     storage.storeError = storageError;
     storage.failAfterSessionWrite = true;
-    (client as any).httpClient = {
-      proxyOAuthLogin: async () => ({ session: "oauth-session" }),
-    };
+    stubStampLogin(client, async () => ({ session: "oauth-session" }));
 
     await expect(
-      client.loginWithOauth({ oidcToken: "oidc", publicKey: "caller-key" }),
+      client.loginWithOauth({
+        oidcToken: "oidc",
+        publicKey: "caller-key",
+        organizationId: "org",
+      }),
     ).rejects.toBe(storageError);
     expect([...storage.sessions.values()]).toEqual([
       expect.objectContaining({ publicKey: "caller-key" }),

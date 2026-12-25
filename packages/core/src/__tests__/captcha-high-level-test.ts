@@ -21,6 +21,16 @@ type Request = {
   body: Record<string, unknown>;
 };
 const captcha = "opaque-captcha-token";
+const STAMP_LOGIN = "/public/v1/submit/stamp_login";
+const stampLoginAnswer = {
+  activity: {
+    id: "login",
+    organizationId: "existing-org",
+    type: "ACTIVITY_TYPE_STAMP_LOGIN",
+    status: "ACTIVITY_STATUS_COMPLETED",
+    result: { stampLoginResult: { session: "session" } },
+  },
+};
 
 async function ready() {
   const client = await createReadyClient();
@@ -35,6 +45,12 @@ async function ready() {
   });
   client.httpClient = client.createHttpClient();
   client.storeSession = async () => {};
+  Object.assign(client, {
+    apiKeyStamper: {
+      listKeyPairs: async () => ["key"],
+      sign: async () => "3006020101020101",
+    },
+  });
   return client;
 }
 
@@ -255,8 +271,8 @@ test("passkey callback refuses Core organization switch during WebAuthn", async 
 test("signUpWithOauth sends Captcha only on signup, never on OAuth login", async () => {
   const client = await ready();
   const requests = capture({
-    "/v1/signup": { appProofs: [] },
-    "/v1/oauth_login": { session: "session" },
+    "/v1/signup": { organizationId: "new-org", appProofs: [] },
+    [STAMP_LOGIN]: stampLoginAnswer,
   });
   await client.signUpWithOauth({
     oidcToken: "oidc",
@@ -269,7 +285,9 @@ test("signUpWithOauth sends Captcha only on signup, never on OAuth login", async
 test("signUpWithOauth refuses a mismatched Core and HTTP Captcha config", async () => {
   const client = await ready();
   client.config.authProxyConfigId = "config-2";
-  const requests = capture({ "/v1/signup": { appProofs: [] } });
+  const requests = capture({
+    "/v1/signup": { organizationId: "new-org", appProofs: [] },
+  });
   await expect(
     client.signUpWithOauth({
       oidcToken: "oidc",
@@ -322,8 +340,8 @@ test.each([
     const client = await ready();
     const requests = capture({
       "/v1/account": { organizationId },
-      "/v1/signup": { appProofs: [] },
-      "/v1/oauth_login": { session: "session" },
+      "/v1/signup": { organizationId: "new-org", appProofs: [] },
+      [STAMP_LOGIN]: stampLoginAnswer,
     });
     const result = await client.completeOauth({
       oidcToken: "oidc",
@@ -335,7 +353,7 @@ test.each([
     else {
       expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
         "/v1/account",
-        "/v1/oauth_login",
+        STAMP_LOGIN,
       ]);
       expect(
         requests.every(
@@ -355,8 +373,8 @@ test.each([
     const client = await ready();
     const requests = capture({
       "/v1/account": { organizationId },
-      "/v1/signup": { appProofs: [] },
-      "/v1/oauth_login": { session: "session" },
+      "/v1/signup": { organizationId: "new-org", appProofs: [] },
+      [STAMP_LOGIN]: stampLoginAnswer,
     });
     let challenges = 0;
     const result = await client.completeOauth(
@@ -376,7 +394,7 @@ test.each([
     } else {
       expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
         "/v1/account",
-        "/v1/oauth_login",
+        STAMP_LOGIN,
       ]);
       expect(
         requests.every((request) => !request.headers["X-Captcha-Token"]),
@@ -391,7 +409,7 @@ test.each(["", " "])(
     const client = await ready();
     const requests = capture({
       "/v1/account": { organizationId: "" },
-      "/v1/signup": { appProofs: [] },
+      "/v1/signup": { organizationId: "new-org", appProofs: [] },
     });
     await expect(
       client.completeOauth(
@@ -409,8 +427,8 @@ test("completeOauth trusted off wrapper submits signup without a token", async (
   const client = await ready();
   const requests = capture({
     "/v1/account": { organizationId: "" },
-    "/v1/signup": { appProofs: [] },
-    "/v1/oauth_login": { session: "session" },
+    "/v1/signup": { organizationId: "new-org", appProofs: [] },
+    [STAMP_LOGIN]: stampLoginAnswer,
   });
   const result = await client.completeOauth(
     { oidcToken: "oidc", publicKey: "key" },
@@ -420,7 +438,7 @@ test("completeOauth trusted off wrapper submits signup without a token", async (
   expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
     "/v1/account",
     "/v1/signup",
-    "/v1/oauth_login",
+    STAMP_LOGIN,
   ]);
   expect(requests.every((request) => !request.headers["X-Captcha-Token"])).toBe(
     true,
@@ -532,8 +550,8 @@ test.each(["proxy URL", "Core organization"])(
     const client = await ready();
     const requests = capture({
       "/v1/account": { organizationId: "" },
-      "/v1/signup": { appProofs: [] },
-      "/v1/oauth_login": { session: "session" },
+      "/v1/signup": { organizationId: "new-org", appProofs: [] },
+      [STAMP_LOGIN]: stampLoginAnswer,
     });
     let releaseToken!: () => void;
     let challengeStarted!: () => void;
@@ -577,8 +595,11 @@ test("completeOauth callback rejects a second submit without a second signup", a
   const client = await ready();
   const requests = capture({
     "/v1/account": { organizationId: "" },
-    "/v1/signup": [{ appProofs: [] }, { appProofs: [] }],
-    "/v1/oauth_login": { session: "session" },
+    "/v1/signup": [
+      { organizationId: "new-org", appProofs: [] },
+      { appProofs: [] },
+    ],
+    [STAMP_LOGIN]: stampLoginAnswer,
   });
   await expect(
     client.completeOauth(
@@ -592,7 +613,7 @@ test("completeOauth callback rejects a second submit without a second signup", a
   expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
     "/v1/account",
     "/v1/signup",
-    "/v1/oauth_login",
+    STAMP_LOGIN,
   ]);
   expect(
     requests.filter((request) => request.headers["X-Captcha-Token"]),
@@ -707,7 +728,9 @@ function walletReady(client: Awaited<ReturnType<typeof ready>>) {
 test("signUpWithWallet sends Captcha on its direct signup route", async () => {
   const client = await ready();
   walletReady(client);
-  const requests = capture({ "/v1/signup": { appProofs: [] } });
+  const requests = capture({
+    "/v1/signup": { organizationId: "new-org", appProofs: [] },
+  });
   await client.signUpWithWallet({ walletProvider, captchaToken: captcha });
   expectTokenOnlyOn(requests, "/v1/signup");
 });
@@ -724,7 +747,9 @@ test("direct wallet signup waits for signing before obtaining its single-use Cap
     await signing;
     return { signedRequest: {} as any, publicKey: "11".repeat(32) };
   };
-  const requests = capture({ "/v1/signup": { appProofs: [] } });
+  const requests = capture({
+    "/v1/signup": { organizationId: "new-org", appProofs: [] },
+  });
   let challenges = 0;
   const pending = client.signUpWithWallet(
     { walletProvider },
@@ -756,7 +781,9 @@ test.each(["config ID", "Core API URL"])(
       await signing;
       return { signedRequest: {} as any, publicKey: "11".repeat(32) };
     };
-    const requests = capture({ "/v1/signup": { appProofs: [] } });
+    const requests = capture({
+      "/v1/signup": { organizationId: "new-org", appProofs: [] },
+    });
     let challenges = 0;
     const pending = client.signUpWithWallet(
       { walletProvider },
@@ -779,7 +806,9 @@ test.each(["config ID", "Core API URL"])(
 test("direct wallet signup rejects a repeated protected submit", async () => {
   const client = await ready();
   walletReady(client);
-  const requests = capture({ "/v1/signup": { appProofs: [] } });
+  const requests = capture({
+    "/v1/signup": { organizationId: "new-org", appProofs: [] },
+  });
   await expect(
     client.signUpWithWallet({ walletProvider }, async (submit) => {
       await submit("first");
@@ -799,7 +828,7 @@ test.each([
     walletReady(client);
     const requests = capture({
       "/v1/account": { organizationId },
-      "/v1/signup": { appProofs: [] },
+      "/v1/signup": { organizationId: "new-org", appProofs: [] },
     });
     let challengeCount = 0;
     const result = await client.loginOrSignupWithWallet(
@@ -870,7 +899,9 @@ test.each(["config mutation", "http client replacement"])(
       await signingPaused;
       return { signedRequest: {} as any, publicKey: "11".repeat(32) };
     };
-    const requests = capture({ "/v1/signup": { appProofs: [] } });
+    const requests = capture({
+      "/v1/signup": { organizationId: "new-org", appProofs: [] },
+    });
     const pending = client.signUpWithWallet({
       walletProvider,
       captchaToken: captcha,
@@ -899,7 +930,7 @@ test.each([
     walletReady(client);
     const requests = capture({
       "/v1/account": { organizationId },
-      "/v1/signup": { appProofs: [] },
+      "/v1/signup": { organizationId: "new-org", appProofs: [] },
     });
     const result = await client.loginOrSignupWithWallet({
       walletProvider,

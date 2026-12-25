@@ -2505,6 +2505,8 @@ export class ZeroXKeyClient {
       createSubOrgParams,
       invalidateExisting,
       sessionKey,
+      expirationSeconds,
+      sessionProfileId,
       captchaToken,
     } = params;
 
@@ -2539,8 +2541,11 @@ export class ZeroXKeyClient {
           const loginRes = await this.loginWithOauth({
             oidcToken,
             publicKey,
+            organizationId: subOrganizationId,
             ...(invalidateExisting && { invalidateExisting }),
             ...(sessionKey && { sessionKey }),
+            ...(expirationSeconds && { expirationSeconds }),
+            ...(sessionProfileId !== undefined && { sessionProfileId }),
           });
 
           return {
@@ -2559,6 +2564,8 @@ export class ZeroXKeyClient {
             }),
             ...(invalidateExisting && { invalidateExisting }),
             ...(sessionKey && { sessionKey }),
+            ...(expirationSeconds && { expirationSeconds }),
+            ...(sessionProfileId !== undefined && { sessionProfileId }),
             ...(captchaToken !== undefined && { captchaToken }),
           };
           let signUpRes: BaseAuthResult;
@@ -2606,6 +2613,8 @@ export class ZeroXKeyClient {
    * Logs in a user using OAuth authentication.
    *
    * - This function logs in a user using the provided OIDC token and public key.
+   * - Signs StampLogin with the key bound to the OIDC token, so the user's MFA policies apply (see `onMfaRequired`).
+   * - Falls back to the Auth Proxy login when the server does not accept attested logins, except when `sessionProfileId` is set.
    * - Optionally invalidates any existing sessions for the user if `invalidateExisting` is set to true.
    * - Stores the resulting session token under the specified session key, or the default session key if not provided.
    * - Retains the caller-supplied public key if login fails; its lifecycle remains the caller's responsibility.
@@ -2614,9 +2623,11 @@ export class ZeroXKeyClient {
    * @param params.publicKey - The public key bound to the login session. This key is required because it is directly
    *                           tied to the nonce used during OIDC token generation and must match the value
    *                           encoded in the token.
-   * @param params.organizationId - ID of the organization to target when creating the session.
+   * @param params.organizationId - organization to log in to (defaults to the one linked to the OIDC token).
    * @param params.invalidateExisting - flag to invalidate existing sessions for the user.
    * @param params.sessionKey - session key to use for session creation (defaults to the default session key).
+   * @param params.expirationSeconds - session lifetime in seconds (defaults to 900). The Auth Proxy fallback uses the lifetime configured there instead.
+   * @param params.sessionProfileId - optional Session Profile ID that limits what the session can do.
    * @returns A promise that resolves to a {@link BaseAuthResult}, which includes:
    *          - `sessionToken`: the signed JWT session token.
    * @throws {ZeroXKeyError} If there is an error during the OAuth login process.
@@ -2630,7 +2641,11 @@ export class ZeroXKeyClient {
       organizationId,
       invalidateExisting = false,
       sessionKey = SessionKey.DefaultSessionkey,
+      expirationSeconds = DEFAULT_SESSION_EXPIRATION_IN_SECONDS,
+      sessionProfileId,
     } = params;
+
+    let loginStamper: AttestedStamper | undefined;
 
     return withZeroXKeyErrorHandling(
       async () => {
@@ -2641,21 +2656,83 @@ export class ZeroXKeyClient {
           );
         }
 
-        const loginRes = await this.httpClient.proxyOAuthLogin({
-          oidcToken,
-          publicKey,
-          invalidateExisting,
-          ...(organizationId && { organizationId }),
-        });
-
-        if (!loginRes) {
+        // Fixed for the whole login: the client may be pointed at another
+        // organization while this one waits.
+        const { httpClient: baseClient, apiKeyStamper } = this;
+        if (
+          !apiKeyStamper ||
+          !(await apiKeyStamper.listKeyPairs()).includes(publicKey)
+        ) {
           throw new ZeroXKeyError(
-            `Auth proxy OAuth login failed`,
-            ZeroXKeyErrorCodes.OAUTH_LOGIN_ERROR,
+            "OAuth public key is not available in local storage",
+            ZeroXKeyErrorCodes.INVALID_REQUEST,
           );
         }
 
-        if (!loginRes.session) {
+        // StampLogin has to name the user's organization.
+        const resolvedOrganizationId =
+          organizationId ||
+          accountOrganizationId(
+            await baseClient.proxyGetAccount({
+              filterType: "OIDC_TOKEN",
+              filterValue: oidcToken,
+            }),
+          );
+        if (!resolvedOrganizationId) {
+          throw new ZeroXKeyError(
+            "No organization found for OAuth login",
+            ZeroXKeyErrorCodes.ACCOUNT_FETCH_ERROR,
+          );
+        }
+
+        // Its own stamper and HTTP client, so concurrent logins cannot
+        // cross-sign.
+        loginStamper = new AttestedStamper(apiKeyStamper);
+        loginStamper.configure({
+          attestedIdentity: oidcToken,
+          publicKey,
+          scheme: AttestedScheme.P256_OIDC,
+        });
+        const httpClient = new ZeroXKeySDKClientBase({
+          ...baseClient.config,
+          attestedStamper: loginStamper,
+        });
+        let session: string | undefined;
+        try {
+          const loginRes = await httpClient.stampLogin(
+            {
+              publicKey,
+              expirationSeconds,
+              invalidateExisting,
+              ...(sessionProfileId !== undefined && { sessionProfileId }),
+              organizationId: resolvedOrganizationId,
+            },
+            StamperType.Attested,
+          );
+          session = loginRes.session;
+        } catch (error) {
+          // The Auth Proxy cannot apply a session profile. Falling back would
+          // return a session without the requested limits.
+          if (
+            sessionProfileId !== undefined ||
+            !httpClient.config.authProxyUrl ||
+            !httpClient.config.authProxyConfigId ||
+            !isAttestedLoginUnavailable(error)
+          ) {
+            throw error;
+          }
+          // oauth_login takes the Session lifetime from the Auth Proxy
+          // configuration, not expirationSeconds.
+          const fallbackRes = await httpClient.proxyOAuthLogin({
+            oidcToken,
+            publicKey,
+            invalidateExisting,
+            organizationId: resolvedOrganizationId,
+          });
+          session = fallbackRes?.session;
+        }
+
+        if (!session) {
           throw new ZeroXKeyError(
             "No session returned from oauth login",
             ZeroXKeyErrorCodes.OAUTH_LOGIN_ERROR,
@@ -2663,11 +2740,11 @@ export class ZeroXKeyClient {
         }
 
         await this.storeSession({
-          sessionToken: loginRes.session,
+          sessionToken: session,
           sessionKey,
         });
 
-        return { sessionToken: loginRes.session };
+        return { sessionToken: session };
       },
       {
         errorMessage: "Failed to complete OAuth login",
@@ -2678,6 +2755,11 @@ export class ZeroXKeyClient {
               "OAuth is disabled on the dashboard for this organization.",
             code: ZeroXKeyErrorCodes.AUTH_METHOD_NOT_ENABLED,
           },
+        },
+      },
+      {
+        finallyFn: async () => {
+          loginStamper?.clear();
         },
       },
     );
@@ -2709,6 +2791,8 @@ export class ZeroXKeyClient {
       providerName = "OpenID Connect Provider" + " " + Date.now(),
       createSubOrgParams,
       sessionKey,
+      expirationSeconds,
+      sessionProfileId,
       captchaToken,
     } = params;
 
@@ -2745,7 +2829,12 @@ export class ZeroXKeyClient {
         const oauthRes = await this.loginWithOauth({
           oidcToken,
           publicKey: publicKey!,
+          ...(signupRes.organizationId && {
+            organizationId: signupRes.organizationId,
+          }),
           ...(sessionKey && { sessionKey }),
+          ...(expirationSeconds && { expirationSeconds }),
+          ...(sessionProfileId !== undefined && { sessionProfileId }),
         });
 
         return {
