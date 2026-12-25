@@ -1036,6 +1036,7 @@ describe("mounted public OAuth handlers", () => {
       oidcToken: "oidc-internal",
       publicKey: "public-internal",
       providerName: "google",
+      expirationSeconds: "900",
     });
     expect(observed.outcome()).toEqual({ status: "pending" });
     completion.reject(new Error("synthetic internal completion failure"));
@@ -3194,6 +3195,7 @@ describe("mounted public OAuth handlers", () => {
       oidcToken: "internal-arrival-token",
       providerName: "google",
       publicKey: "internal-arrival-key",
+      expirationSeconds: "900",
     });
     expect(arrived).not.toHaveBeenCalled();
     expect(mockDiscardedKeys).toHaveLength(0);

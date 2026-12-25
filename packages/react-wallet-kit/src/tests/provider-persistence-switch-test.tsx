@@ -208,6 +208,8 @@ jest.mock("@0xkey-io/core", () => {
           stampHeaderName: "X-Test-Stamp",
           stampHeaderValue: publicKey,
         }),
+        listKeyPairs: async () => ["A-key"],
+        sign: async () => "",
         deleteKeyPair: async (key: string) => {
           mockStore.keys.delete(key);
         },
@@ -216,7 +218,10 @@ jest.mock("@0xkey-io/core", () => {
         storageManager: storageView,
         apiKeyStamper: stamper,
       });
-      httpClient.proxyOAuthLogin = async () => mockOAuthLogin.promise as any;
+      // OAuth login sends StampLogin through its own copy of this client.
+      jest
+        .spyOn(Object.getPrototypeOf(httpClient), "activity")
+        .mockImplementation(async () => mockOAuthLogin.promise);
       httpClient.getUser = mockGetUser as any;
       (client as any).init = async () => {
         (client as any).authDependencies = {
@@ -482,6 +487,7 @@ describe("mounted Provider with real Core persistence methods", () => {
     const oldLogin = mounted.context()!.loginWithOauth({
       oidcToken: "A-oidc",
       publicKey: "A-key",
+      organizationId: "org-A",
     });
     void oldLogin.catch(() => undefined);
     mockOAuthLogin.resolve({ session: "A" });
@@ -699,6 +705,7 @@ describe("mounted Provider with real Core persistence methods", () => {
     const oldLogin = mounted.context()!.loginWithOauth({
       oidcToken: "A-oidc",
       publicKey: "A-key",
+      organizationId: "org-A",
     });
     void oldLogin.catch(() => undefined);
 

@@ -1038,8 +1038,12 @@ export const ZeroXKeyProvider: React.FC<ZeroXKeyProviderProps> = ({
         );
       }
 
+      const expirationSeconds =
+        params.expirationSeconds ??
+        masterConfig?.auth?.sessionExpirationSeconds ??
+        DEFAULT_SESSION_EXPIRATION_IN_SECONDS;
       const res = await withZeroXKeyErrorHandling(
-        () => client.loginWithOauth(params),
+        () => client.loginWithOauth({ ...params, expirationSeconds }),
         () => logout(),
         callbacks,
         "Failed to login with OAuth",
@@ -1053,7 +1057,7 @@ export const ZeroXKeyProvider: React.FC<ZeroXKeyProviderProps> = ({
       }
       return res;
     },
-    [client, callbacks],
+    [client, callbacks, masterConfig],
   );
 
   const signUpWithOauth = useCallback(
@@ -1078,6 +1082,9 @@ export const ZeroXKeyProvider: React.FC<ZeroXKeyProviderProps> = ({
         createSubOrgParams !== undefined
           ? { ...params, createSubOrgParams }
           : { ...params };
+      params.expirationSeconds ??=
+        masterConfig.auth?.sessionExpirationSeconds ??
+        DEFAULT_SESSION_EXPIRATION_IN_SECONDS;
 
       const res = await withZeroXKeyErrorHandling(
         () => client.signUpWithOauth(params),
@@ -1123,6 +1130,9 @@ export const ZeroXKeyProvider: React.FC<ZeroXKeyProviderProps> = ({
         createSubOrgParams !== undefined
           ? { ...params, createSubOrgParams }
           : { ...params };
+      params.expirationSeconds ??=
+        masterConfig.auth?.sessionExpirationSeconds ??
+        DEFAULT_SESSION_EXPIRATION_IN_SECONDS;
 
       const res = await withZeroXKeyErrorHandling(
         () => client.completeOauth(params),

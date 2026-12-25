@@ -355,6 +355,7 @@ describe("mounted Provider Captcha gate", () => {
       oidcToken: "oidc-for-this-attempt",
       publicKey: "oauth-public-key",
       captchaToken: "fresh-oauth-token",
+      expirationSeconds: "900",
     });
     expect(reset).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();
@@ -386,11 +387,13 @@ describe("mounted Provider Captcha gate", () => {
       oidcToken: "oidc-attempt-1",
       publicKey: "oauth-public-key",
       captchaToken: "oauth-token-1",
+      expirationSeconds: "900",
     });
     expect(mockSignUpWithOauth).toHaveBeenNthCalledWith(2, {
       oidcToken: "oidc-attempt-2",
       publicKey: "oauth-public-key",
       captchaToken: "oauth-token-2",
+      expirationSeconds: "900",
     });
   });
 
@@ -445,6 +448,11 @@ describe("mounted Provider Captcha gate", () => {
     expect(mockGetClientParams).not.toHaveBeenCalled();
     expect(mockChallengeCalls).toHaveLength(0);
     expect(mockLoginWithOauth).toHaveBeenCalledTimes(1);
+    expect(mockLoginWithOauth).toHaveBeenCalledWith({
+      oidcToken: "existing-oidc",
+      publicKey: "oauth-public-key",
+      expirationSeconds: "900",
+    });
     expect(mockCompleteOauth).toHaveBeenCalledTimes(1);
     await act(async () => {
       await Promise.all([login, completion]);
@@ -453,7 +461,10 @@ describe("mounted Provider Captcha gate", () => {
 
   it("omits a caller token when OAuth signup capability is off and does not challenge OAuth login or completion", async () => {
     mockGetClientParams.mockResolvedValue({});
-    mounted = await mountReady();
+    mounted = await mountReady({
+      ...baseConfig,
+      auth: { ...baseConfig.auth, sessionExpirationSeconds: "1800" },
+    });
     await act(async () => {
       await mounted.context()!.signUpWithOauth(oauthSignup());
       await mounted.context()!.loginWithOauth({
@@ -470,6 +481,7 @@ describe("mounted Provider Captcha gate", () => {
     expect(mockSignUpWithOauth).toHaveBeenCalledWith({
       oidcToken: "oidc-for-this-attempt",
       publicKey: "oauth-public-key",
+      expirationSeconds: "1800",
     });
     expect(mockLoginWithOauth).toHaveBeenCalledTimes(1);
     expect(mockCompleteOauth).toHaveBeenCalledTimes(1);

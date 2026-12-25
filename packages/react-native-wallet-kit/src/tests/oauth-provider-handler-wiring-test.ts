@@ -354,6 +354,7 @@ function baseConfig(overrides: Partial<ZeroXKeyProviderConfig> = {}) {
           redirectUri: "example://discord/cb",
         },
       },
+      sessionExpirationSeconds: "1800",
       createSuborgParams: { oauth: { custom: "configured" } as never },
     },
     autoRefreshManagedState: false,
@@ -973,6 +974,7 @@ describe("OAuth exposed handler ownership and completion", () => {
       providerName: "google",
       publicKey: "provider-key-1",
       createSubOrgParams: { custom: "configured" },
+      expirationSeconds: "1800",
     });
     expect(client.getSession).toHaveBeenCalled();
     expect(client.keys).toEqual(new Set(["provider-key-1"]));
