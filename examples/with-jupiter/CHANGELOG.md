@@ -1,5 +1,12 @@
 # @0xkey-io/with-jupiter
 
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @0xkey-io/solana@0.1.7
+
 ## 0.1.5
 
 ### Patch Changes
