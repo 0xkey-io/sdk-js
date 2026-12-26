@@ -5,7 +5,6 @@ import { lstat, readdir, open } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 
-const CONTEXT = "arn:aws:eks:ap-southeast-1:440744256864:cluster/0xkey-staging";
 const NAMESPACE = "0xkey";
 const LOG_LIMIT = 1024 * 1024;
 const MAX_PODS = 8;
@@ -265,12 +264,18 @@ function endpoint(value: string) {
   return url.href;
 }
 
+/** The kubectl context comes from the operator; only a staging one is accepted. */
+function stagingContext(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9:._/@-]*$/.test(value) && /staging/.test(value);
+}
+
 export class BoundedEvidenceReader {
   private baseline?: Snapshot;
   private windowStartMs?: number;
   private requestStartMs?: number;
   constructor(
     private readonly pins: {
+      clusterContext: string;
       clusterEndpoint: string;
       authProxyImageId: string;
       coordinatorImageId: string;
@@ -278,6 +283,8 @@ export class BoundedEvidenceReader {
     private readonly runner: CommandRunner = kubectlRunner,
   ) {
     endpoint(pins.clusterEndpoint);
+    if (!stagingContext(pins.clusterContext))
+      throw Error("EVIDENCE_STAGING_CONTEXT_REQUIRED");
     if (
       !candidateImage(pins.authProxyImageId) ||
       !candidateImage(pins.coordinatorImageId)
@@ -308,7 +315,13 @@ export class BoundedEvidenceReader {
     }
   }
   private scoped(args: string[]) {
-    return ["--context", CONTEXT, "--namespace", NAMESPACE, ...args];
+    return [
+      "--context",
+      this.pins.clusterContext,
+      "--namespace",
+      NAMESPACE,
+      ...args,
+    ];
   }
   private async snapshot(deadline?: number): Promise<Snapshot> {
     const result = {} as Snapshot;
@@ -424,7 +437,7 @@ export class BoundedEvidenceReader {
       await this.command(
         [
           "--context",
-          CONTEXT,
+          this.pins.clusterContext,
           "config",
           "view",
           "--minify",
