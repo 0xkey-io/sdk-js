@@ -12,29 +12,53 @@ A SDK client with server-specific abstractions for interacting with [ZeroXKey](h
 $ npm install @0xkey-io/sdk-server
 ```
 
-```js
-const { ZeroXKey } = require("@0xkey-io/sdk-server");
+Your API key signs with the authority of your organization. Give each action your
+app needs its own server endpoint: check who the caller is, build the request on
+the server, then call `apiClient()`.
 
-// This config contains parameters including base URLs, API credentials, and org ID
-const zeroXKeyConfig = JSON.parse(fs.readFileSync("./0xkey.json", "utf8"));
+```ts
+import express from "express";
+import { ZeroXKey } from "@0xkey-io/sdk-server";
 
-// Use the config to instantiate a 0xkey Client
-const zeroXKeyServerClient = new ZeroXKey(zeroXKeyConfig);
+const zeroXKey = new ZeroXKey({
+  apiBaseUrl: "https://api.0xkey.io",
+  apiPublicKey: process.env.ZEROXKEY_API_PUBLIC_KEY!,
+  apiPrivateKey: process.env.ZEROXKEY_API_PRIVATE_KEY!,
+  defaultOrganizationId: process.env.ZEROXKEY_ORGANIZATION_ID!,
+});
 
-// You're all set to create a server!
-const zeroXKeyProxyHandler = zeroXKeyServerClient.expressProxyHandler({});
+const app = express();
 
-app.post("/apiProxy", zeroXKeyProxyHandler);
+app.get("/api/wallets", async (req, res) => {
+  // 1. Your own authentication decides who is calling.
+  const user = await getSignedInUser(req);
+  if (!user) {
+    res.status(401).json({ error: "Sign in first" });
+    return;
+  }
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+  // 2. The server builds the request. The organization comes from your
+  //    records, not from the client.
+  try {
+    const { wallets } = await zeroXKey.apiClient().getWallets({
+      organizationId: user.subOrganizationId,
+    });
+    res.json({ wallets });
+  } catch (error) {
+    console.error(error);
+    res.status(502).json({ error: "Could not load wallets" });
+  }
 });
 ```
 
+`getSignedInUser` stands for your own session check. Do not let a client choose
+the method or pass the parameters through unchecked.
+
 ## Helpers
 
-`@0xkey-io/sdk-server` provides `ZeroXKey`, which offers wrappers around commonly used 0xkey API setups. This enables you to easily stand up a minimal backend to proxy end-users' requests to 0xkey. You can also use this to call on the 0xkey API directly from a server setting.
+`@0xkey-io/sdk-server` provides `ZeroXKey`, which offers wrappers around commonly used 0xkey API setups. Use it to call the 0xkey API directly from your server.
 
-// TODO:
-// - typescript-ify example
-// - include nextjs server example
+## Upgrading from 0.1
+
+`expressProxyHandler`, `nextProxyHandler` and `apiProxy` are gone. Remove the
+proxy route and add one endpoint per action, as shown above.

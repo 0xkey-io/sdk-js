@@ -26,7 +26,6 @@ import type { PollTransactionStatusParams } from "./sdk-client";
 import type {
   ZeroXKeySDKClientConfig,
   ZeroXKeySDKServerConfig,
-  ZeroXKeyProxyHandlerConfig,
   WalletAccount,
 } from "./__types__/base";
 
@@ -83,7 +82,6 @@ export type {
   ZeroXKeySDKApiTypes,
   ZeroXKeySDKClientConfig,
   ZeroXKeySDKServerConfig,
-  ZeroXKeyProxyHandlerConfig,
 };
 
 // Functions

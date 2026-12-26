@@ -5,7 +5,7 @@ description: "The [`@0xkey-io/sdk-server`](https://www.npmjs.com/package/@0xkey-
 
 ## Overview
 
-It exposes a ready-made API client class which manages the process of constructing requests to the 0xkey API and authenticating them with a valid API key. Furthermore, it exposes API proxies that forward requests from your application's client that need to be signed by parent organizations API key.
+It exposes a ready-made API client class which manages the process of constructing requests to the 0xkey API and authenticating them with a valid API key.
 
 Use the [`@0xkey-io/sdk-server`](https://www.npmjs.com/package/@0xkey-io/sdk-server) package to handle server-side interactions for applications that interact with the 0xkey API.
 
@@ -99,40 +99,48 @@ const walletsResponse = await apiClient.getWallets();
 // this will sign the request with the configured api credentials
 ```
 
-## Creating API Proxies
+## Signing for your users
 
-There are certain actions that are initiated by users, but require the activity to be signed by the root organization itself. Examples of this include the initial creation of the user `subOrganization` or sending an email to a user with a login credential as part of an `emailAuth` flow.
+Some actions a user starts must be signed by the root organization, such as creating the user's sub-organization. Add a server endpoint for each of these actions. The endpoint checks who the caller is, builds the request on the server and calls `apiClient()`.
 
-These can be implemented in your backend by creating an `apiClient` and handling requests from your browser application at different routes, but we have also provided a convenience method for doing this by having allowing a single `apiProxy` to handle requests at a single route and automatically sign specific user actions with the root organization's credentials.
+```typescript
+import express from "express";
+import { ZeroXKey } from "@0xkey-io/sdk-server";
 
-#### expressProxyHandler()
-
-The `expressProxyHandler()` method creates a proxy handler designed as a middleware for Express applications. It provides an API endpoint that forwards requests to the 0xkey API server.
-
-```js
-const zeroXKeyProxyHandler = zeroXKey.expressProxyHandler({
-  allowedMethods: ["createSubOrganization", "emailAuth", "getSubOrgIds"],
+const zeroXKey = new ZeroXKey({
+  apiBaseUrl: "https://api.0xkey.io",
+  apiPublicKey: process.env.ZEROXKEY_API_PUBLIC_KEY!,
+  apiPrivateKey: process.env.ZEROXKEY_API_PRIVATE_KEY!,
+  defaultOrganizationId: process.env.ZEROXKEY_ORGANIZATION_ID!,
 });
 
-app.post("/apiProxy", zeroXKeyProxyHandler);
+const app = express();
 
-// this will sign requests made with the client-side `serverSign` function with the root organization's API key for the allowedMethods in the config
-```
+app.get("/api/wallets", async (req, res) => {
+  // 1. Your own authentication decides who is calling.
+  const user = await getSignedInUser(req);
+  if (!user) {
+    res.status(401).json({ error: "Sign in first" });
+    return;
+  }
 
-#### 2. nextProxyHandler()
-
-The `nextProxyHandler()` method creates a proxy handler designed as a middleware for Next.js applications. It provides an API endpoint that forwards requests to the 0xkey API server.
-
-```js
-// Configure the Next.js handler with allowed methods
-const zeroXKeyProxyHandler = zeroXKey.nextProxyHandler({
-  allowedMethods: ["createSubOrganization", "emailAuth", "getSubOrgIds"],
+  // 2. The server builds the request. The organization comes from your
+  //    records, not from the client.
+  try {
+    const { wallets } = await zeroXKey.apiClient().getWallets({
+      organizationId: user.subOrganizationId,
+    });
+    res.json({ wallets });
+  } catch (error) {
+    console.error(error);
+    res.status(502).json({ error: "Could not load wallets" });
+  }
 });
-
-export default zeroXKeyProxyHandler;
-
-// this will sign requests made with the client-side `serverSign` function with the root organization's API key for the allowedMethods in the config
 ```
+
+`getSignedInUser` stands for your own session check. Do not let a client choose the method or pass the parameters through unchecked.
+
+`expressProxyHandler()`, `nextProxyHandler()` and `apiProxy()` were removed in 0.2.0. Replace a proxy route by one endpoint per action.
 
 ## ZeroXKeyServerClient
 
