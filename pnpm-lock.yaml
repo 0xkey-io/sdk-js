@@ -3535,9 +3535,6 @@ importers:
         specifier: ^3.1.5
         version: 3.2.0(encoding@0.1.13)
     devDependencies:
-      '@types/express':
-        specifier: ^4.17.21
-        version: 4.17.23
       glob:
         specifier: '>=10.5.0'
         version: 13.0.0
