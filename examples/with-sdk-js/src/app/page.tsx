@@ -1529,7 +1529,11 @@ export default function AuthPage() {
                     signWith: res.privateKeys[0].privateKeyId,
                     payload: "Hello, ZeroXKey!",
                     encoding: "PAYLOAD_ENCODING_TEXT_UTF8",
-                    hashFunction: "HASH_FUNCTION_NOT_APPLICABLE",
+                    // Ed25519 hashes internally; ECDSA keys need a hash.
+                    hashFunction:
+                      res.privateKeys[0].curve === "CURVE_ED25519"
+                        ? "HASH_FUNCTION_NOT_APPLICABLE"
+                        : "HASH_FUNCTION_SHA256",
                   }),
                 );
               }}
