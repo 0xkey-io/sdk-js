@@ -32,6 +32,12 @@ const requestB = "11111111-1111-4111-8111-111111111111";
 const fingerprintB = "a".repeat(64);
 const candidateOptions = () =>
   parseOptions([
+    "--config-id",
+    "config-1",
+    "--email",
+    "person@example.test",
+    "--evidence-cluster-context",
+    "example-staging",
     "--evidence-cluster-endpoint",
     "https://example.test",
     "--evidence-auth-proxy-image-id",
@@ -446,9 +452,6 @@ test("option parser defaults to offline and rejects unsafe targets and partial l
       "https://api.staging.0xkey.io.evil.test",
     ]),
   );
-  assert.throws(() =>
-    parseOptions(["--live", "--send-otp", "--email", "other@example.com"]),
-  );
   assert.throws(() => parseOptions(["--live", "--send-otp", "--expired"]));
   assert.throws(() => parseOptions(["--sdk-sha256", "a".repeat(64)]));
   assert.equal(
@@ -457,9 +460,12 @@ test("option parser defaults to offline and rejects unsafe targets and partial l
   );
 });
 
-test("live dependency construction requires all reviewed cluster candidate pins", async () => {
+test("live dependency construction requires an identity and all reviewed cluster candidate pins", async () => {
+  await assert.rejects(makeLiveDeps(parseOptions([])), /IDENTITY_REQUIRED/);
   await assert.rejects(
-    makeLiveDeps(parseOptions([])),
+    makeLiveDeps(
+      parseOptions(["--config-id", "c", "--email", "person@example.test"]),
+    ),
     /EVIDENCE_CANDIDATE_REQUIRED/,
   );
 });

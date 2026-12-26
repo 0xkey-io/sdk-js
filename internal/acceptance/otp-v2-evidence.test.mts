@@ -182,6 +182,7 @@ function fakeCluster(
     fractionalBoundary?: boolean;
     delayAtDeploymentRead?: number;
     pinnedEndpoint?: string;
+    context?: string;
   } = {},
 ) {
   const image = (name: string) =>
@@ -276,6 +277,7 @@ function fakeCluster(
   };
   const reader = new BoundedEvidenceReader(
     {
+      clusterContext: overrides.context ?? "example-staging",
       clusterEndpoint: overrides.pinnedEndpoint ?? "https://cluster.test",
       authProxyImageId: image("auth-proxy"),
       coordinatorImageId: image("coordinator"),
@@ -314,11 +316,7 @@ test("collector checks fixed context, workload/image pins and resolves a bounded
   });
   assert.ok(
     calls.every(
-      (args) =>
-        args.includes("--context") &&
-        args.includes(
-          "arn:aws:eks:ap-southeast-1:440744256864:cluster/0xkey-staging",
-        ),
+      (args) => args.includes("--context") && args.includes("example-staging"),
     ),
   );
   assert.ok(
@@ -330,6 +328,14 @@ test("collector checks fixed context, workload/image pins and resolves a bounded
     await reader.resolve(requestId, 1032000, 1032000 + 180001),
     undefined,
   );
+});
+
+test("reads only a staging context", () => {
+  for (const context of ["", "example-production", "--staging", "staging x"])
+    assert.throws(
+      () => fakeCluster({ context }),
+      /EVIDENCE_STAGING_CONTEXT_REQUIRED/,
+    );
 });
 
 test("preflight accepts the pinned cluster when kubectl reports an uppercase DNS host", async () => {

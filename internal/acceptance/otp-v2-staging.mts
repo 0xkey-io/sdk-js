@@ -10,8 +10,6 @@ import {
 
 const AUTH_PROXY = "https://authproxy.staging.0xkey.io";
 const API = "https://api.staging.0xkey.io";
-const CONFIG_ID = "5cc1732a-b599-43c8-a61e-041d1821d0fd";
-const EMAIL = "torbenmagne+0xkey-attested-20260923@gmail.com";
 const OTP_TTL = 30;
 const SESSION_TTL = 900;
 
@@ -24,6 +22,7 @@ export type Options = {
   configId: string;
   email: string;
   sdkArtifactsSha256?: string;
+  evidenceClusterContext?: string;
   evidenceClusterEndpoint?: string;
   evidenceAuthProxyImageId?: string;
   evidenceCoordinatorImageId?: string;
@@ -74,8 +73,8 @@ export function parseOptions(args: string[]): Options {
     live: false,
     authProxyUrl: AUTH_PROXY,
     apiUrl: API,
-    configId: CONFIG_ID,
-    email: EMAIL,
+    configId: "",
+    email: "",
   };
   let live = false;
   let sendOtp = false;
@@ -101,6 +100,7 @@ export function parseOptions(args: string[]): Options {
         "--config-id": "configId",
         "--email": "email",
         "--sdk-artifacts-sha256": "sdkArtifactsSha256",
+        "--evidence-cluster-context": "evidenceClusterContext",
         "--evidence-cluster-endpoint": "evidenceClusterEndpoint",
         "--evidence-auth-proxy-image-id": "evidenceAuthProxyImageId",
         "--evidence-coordinator-image-id": "evidenceCoordinatorImageId",
@@ -114,8 +114,6 @@ export function parseOptions(args: string[]): Options {
   options.live = live;
   options.authProxyUrl = exactEndpoint(options.authProxyUrl, AUTH_PROXY);
   options.apiUrl = exactEndpoint(options.apiUrl, API);
-  if (options.configId !== CONFIG_ID || options.email !== EMAIL)
-    throw Error("UNAPPROVED_IDENTITY");
   if (
     options.sdkArtifactsSha256 &&
     !/^[0-9a-f]{64}$/.test(options.sdkArtifactsSha256)
@@ -519,13 +517,16 @@ function safeRequestId(headers: Headers) {
   return headers.get("x-request-id") ?? undefined;
 }
 export async function makeLiveDeps(options: Options): Promise<AcceptanceDeps> {
+  if (!options.configId || !options.email) throw Error("IDENTITY_REQUIRED");
   if (
+    !options.evidenceClusterContext ||
     !options.evidenceClusterEndpoint ||
     !options.evidenceAuthProxyImageId ||
     !options.evidenceCoordinatorImageId
   )
     throw Error("EVIDENCE_CANDIDATE_REQUIRED");
   const evidence = new BoundedEvidenceReader({
+    clusterContext: options.evidenceClusterContext,
     clusterEndpoint: options.evidenceClusterEndpoint,
     authProxyImageId: options.evidenceAuthProxyImageId,
     coordinatorImageId: options.evidenceCoordinatorImageId,
@@ -693,7 +694,7 @@ async function main() {
     const allowed = new Set([
       "INVALID_ARGUMENT",
       "INVALID_STAGING_ENDPOINT",
-      "UNAPPROVED_IDENTITY",
+      "IDENTITY_REQUIRED",
       "LIVE_REQUIRES_SEND_OTP",
       "CONFLICTING_MODES",
       "INVALID_BUILD_DIGEST",
