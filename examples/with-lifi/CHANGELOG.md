@@ -1,5 +1,13 @@
 # with-lifi
 
+## 0.1.27
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @0xkey-io/solana@0.1.7
+  - @0xkey-io/viem@0.1.7
+
 ## 0.1.26
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @0xkey-io/sdk-server
 
+## 0.2.0
+
+### Minor Changes
+
+- [#82](https://github.com/0xkey-io/sdk-js/pull/82) [`aabe600`](https://github.com/0xkey-io/sdk-js/commit/aabe6000ab8d5d3e94d3523ea239702074c16da8) Author [@torbensen](https://github.com/torbensen) - **Breaking:** security fix. Remove the API proxy helpers `expressProxyHandler`,
+  `nextProxyHandler` and `apiProxy`, and the `ZeroXKeyProxyHandlerConfig` type.
+
+  If you use these helpers, take the proxy route out. For each action your app
+  needs, add a server endpoint that checks who the caller is, builds the request on
+  the server, and calls `zeroXKey.apiClient()` directly.
+
 ## 0.1.6
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @0xkey-io/wallet-auth-without-backend
 
+## 0.1.19
+
+### Patch Changes
+
+- Updated dependencies [[`aabe600`](https://github.com/0xkey-io/sdk-js/commit/aabe6000ab8d5d3e94d3523ea239702074c16da8)]:
+  - @0xkey-io/sdk-server@0.2.0
+
 ## 0.1.18
 
 ### Patch Changes

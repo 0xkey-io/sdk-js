@@ -1,5 +1,13 @@
 # @0xkey-io/with-wallet-stamper
 
+## 0.1.13
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @0xkey-io/solana@0.1.7
+  - @0xkey-io/viem@0.1.7
+
 ## 0.1.12
 
 ### Patch Changes

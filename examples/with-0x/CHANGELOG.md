@@ -1,5 +1,12 @@
 # with-0x
 
+## 0.1.30
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @0xkey-io/viem@0.1.7
+
 ## 0.1.29
 
 ### Patch Changes
