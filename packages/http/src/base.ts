@@ -223,6 +223,13 @@ async function rateLimitErrorFromResponse(
     }
   }
 
+  // A numeric gRPC code without Retry-After is a used-up quota, not a rate
+  // limit. Sent again, the same activity is answered with its stored failure
+  // and status 200, which would hide the error.
+  if (typeof problem.code === "number" && retryAfterMs === undefined) {
+    return null;
+  }
+
   const code = typeof problem.code === "string" ? problem.code : "";
   if (response.status === 503 && code !== "RATE_LIMIT_BACKEND_UNAVAILABLE") {
     return null;
