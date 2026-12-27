@@ -1,6 +1,11 @@
 import { fetch } from "../universal";
 import { afterEach, test, expect, jest } from "@jest/globals";
-import { RateLimitError, ZeroXKeyApi, init } from "../index";
+import {
+  RateLimitError,
+  ZeroXKeyApi,
+  ZeroXKeyRequestError,
+  init,
+} from "../index";
 import { readFixture } from "../__fixtures__/shared";
 
 jest.mock("cross-fetch");
@@ -188,6 +193,71 @@ test("rate-limit retry budget returns a structured error", async () => {
     requestId: "req-1",
   } satisfies Partial<RateLimitError>);
   expect(mockedFetch).toHaveBeenCalledTimes(1);
+});
+
+test("a used-up quota is reported and not retried", async () => {
+  const { privateKey, publicKey } = await readFixture();
+  init({
+    apiPublicKey: publicKey,
+    apiPrivateKey: privateKey,
+    baseUrl: "https://mocked.example.test",
+  });
+  jest.spyOn(Math, "random").mockReturnValue(0);
+
+  // The service stores the refused activity, so the same request sent again
+  // is answered with 200 and that failed activity.
+  const mockedFetch = fetch as jest.MockedFunction<typeof fetch>;
+  mockedFetch
+    .mockResolvedValueOnce(
+      response({
+        status: 429,
+        body: { code: 8, message: "wallet allowance exceeded", details: [] },
+      }),
+    )
+    .mockResolvedValue(
+      response({
+        status: 200,
+        body: { activity: { status: "ACTIVITY_STATUS_FAILED" } },
+      }),
+    );
+
+  const error: any = await ZeroXKeyApi.getWhoami({
+    body: { organizationId: "89881fc7-6ff3-4b43-b962-916698f8ff58" },
+  }).then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+
+  expect(mockedFetch).toHaveBeenCalledTimes(1);
+  expect(error).toBeInstanceOf(ZeroXKeyRequestError);
+  expect(error.code).toBe(8);
+  expect(error.message).toContain("wallet allowance exceeded");
+});
+
+test("a service error that says when to retry is retried", async () => {
+  const { privateKey, publicKey } = await readFixture();
+  init({
+    apiPublicKey: publicKey,
+    apiPrivateKey: privateKey,
+    baseUrl: "https://mocked.example.test",
+  });
+
+  const mockedFetch = fetch as jest.MockedFunction<typeof fetch>;
+  mockedFetch
+    .mockResolvedValueOnce(
+      response({
+        status: 429,
+        retryAfter: "0",
+        body: { code: 8, message: "try again", details: [] },
+      }),
+    )
+    .mockResolvedValueOnce(response({ status: 200, body: {} }));
+
+  await ZeroXKeyApi.getWhoami({
+    body: { organizationId: "89881fc7-6ff3-4b43-b962-916698f8ff58" },
+  });
+
+  expect(mockedFetch).toHaveBeenCalledTimes(2);
 });
 
 test("unrelated problem-json 503 responses are not retried", async () => {
